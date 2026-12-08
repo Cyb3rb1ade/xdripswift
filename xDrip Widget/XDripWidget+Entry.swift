@@ -35,14 +35,18 @@ extension XDripWidget.Entry {
         var urgentHighLimitInMgDl: Double
         var dataSourceDescription: String
         var allowStandByHighContrast: Bool
-        var keepAliveImageString: String?
+        var forceStandByBigNumbers: Bool
+        var followerPatientName: String?
+        var keepAliveDisabledMessage: String?
+        
+        var aidStatus: AIDStatus?
+        var therapyMetrics: TherapyMetricsSnapshot? = nil
         
         var bgUnitString: String
         var bgValueInMgDl: Double?
         var bgReadingDate: Date?
-        var bgValueStringInUserChosenUnit: String
                 
-        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, dataSourceDescription: String? = "", allowStandByHighContrast: Bool? = true, keepAliveImageString: String?) {
+        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, dataSourceDescription: String? = "", followerPatientName: String?, keepAliveDisabledMessage: String? = nil, aidStatus: AIDStatus? = nil, therapyMetrics: TherapyMetricsSnapshot? = nil, allowStandByHighContrast: Bool? = true, forceStandByBigNumbers: Bool? = false) {
             self.bgReadingValues = bgReadingValues
             self.bgReadingDates = bgReadingDates
             self.isMgDl = isMgDl ?? true
@@ -54,17 +58,55 @@ extension XDripWidget.Entry {
             self.urgentHighLimitInMgDl = urgentHighLimitInMgDl ?? 250
             self.dataSourceDescription = dataSourceDescription ?? ""
             self.allowStandByHighContrast = allowStandByHighContrast ?? true
-            self.keepAliveImageString = keepAliveImageString
+            self.forceStandByBigNumbers = forceStandByBigNumbers ?? false
+            self.followerPatientName = followerPatientName
+            self.keepAliveDisabledMessage = keepAliveDisabledMessage
             
+            self.aidStatus = aidStatus
+            self.therapyMetrics = therapyMetrics
             
             self.bgValueInMgDl = (bgReadingValues?.count ?? 0) > 0 ? bgReadingValues?[0] : nil
             self.bgReadingDate = (bgReadingDates?.count ?? 0) > 0 ? bgReadingDates?[0] : nil
             self.bgUnitString = self.isMgDl ? Texts_Common.mgdl : Texts_Common.mmol
-            
-            if let bgReadingDate = self.bgReadingDate, bgReadingDate > Date().addingTimeInterval(-ConstantsWidgetExtension.bgReadingDateVeryStaleInMinutes) {
-                self.bgValueStringInUserChosenUnit =  (bgReadingValues?.count ?? 0) > 0 ? bgReadingValues?[0].mgDlToMmolAndToString(mgDl: self.isMgDl) ?? "" : ""
+        }
+        
+        /// returns blood glucose value as a string in the user-defined measurement unit. Will check and display also high, low and error texts as required.
+        /// - Returns: a String with the formatted value/unit or error text
+        func bgValueStringInUserChosenUnit() -> String {
+            if let bgReadingDate = bgReadingDate, bgReadingDate > Date().addingTimeInterval(-ConstantsWidgetExtension.bgReadingDateVeryStaleInMinutes), let bgValueInMgDl = bgValueInMgDl {
+                var returnValue: String
+                
+                if bgValueInMgDl >= 400 {
+                    returnValue = Texts_Common.HIGH
+                } else if bgValueInMgDl >= 40 {
+                    returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)
+                } else if bgValueInMgDl > 12 {
+                    returnValue = Texts_Common.LOW
+                } else {
+                    switch bgValueInMgDl {
+                    case 0:
+                        returnValue = "??0"
+                    case 1:
+                        returnValue = "?SN"
+                    case 2:
+                        returnValue = "??2"
+                    case 3:
+                        returnValue = "?NA"
+                    case 5:
+                        returnValue = "?NC"
+                    case 6:
+                        returnValue = "?CD"
+                    case 9:
+                        returnValue = "?AD"
+                    case 12:
+                        returnValue = "?RF"
+                    default:
+                        returnValue = "???"
+                    }
+                }
+                return returnValue
             } else {
-                self.bgValueStringInUserChosenUnit = self.isMgDl ? "---" : "-.-"
+                return isMgDl ? "---" : "-.-"
             }
         }
         
@@ -187,6 +229,16 @@ extension XDripWidget.Entry {
             }
         }
         
+        func deviceStatusColor() -> Color? {
+            aidStatus?.presentation().color
+        }
+        
+        /// Use the common AID renderer so this surface inherits the same symbol weight as the app.
+        /// Keep a missing symbol absent so checking states do not imply an active loop.
+        func deviceStatusIconImage() -> AIDStatusSymbolImage? {
+            guard let symbol = aidStatus?.presentation().symbol else { return nil }
+            return AIDStatusSymbolImage(symbol: symbol)
+        }
     }
 }
 
@@ -194,6 +246,6 @@ extension XDripWidget.Entry {
 
 extension XDripWidget.Entry {
     static var placeholder: Self {
-        .init(date: .now, widgetState: WidgetState(bgReadingValues: ConstantsWidgetExtension.bgReadingValuesPlaceholderData, bgReadingDates: ConstantsWidgetExtension.bgReadingDatesPlaceholderData(), isMgDl: true, slopeOrdinal: 4, deltaValueInUserUnit: 0, urgentLowLimitInMgDl: 70, lowLimitInMgDl: 90, highLimitInMgDl: 140, urgentHighLimitInMgDl: 180, dataSourceDescription: "Dexcom G6", keepAliveImageString: "circle"))
+        .init(date: .now, widgetState: WidgetState(bgReadingValues: ConstantsWidgetExtension.bgReadingValuesPlaceholderData, bgReadingDates: ConstantsWidgetExtension.bgReadingDatesPlaceholderData(), isMgDl: true, slopeOrdinal: 4, deltaValueInUserUnit: 0, urgentLowLimitInMgDl: 70, lowLimitInMgDl: 90, highLimitInMgDl: 140, urgentHighLimitInMgDl: 180, dataSourceDescription: "Dexcom G6", followerPatientName: nil))
     }
 }
